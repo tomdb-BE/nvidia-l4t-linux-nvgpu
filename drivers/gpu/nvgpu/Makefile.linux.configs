@@ -10,6 +10,7 @@ CONFIG_GK20A_PMU := y
 # Enable support for the GK20A graphics engine on Tegra
 # by adding a Tegra platfrom interface to the GK20A driver.
 CONFIG_TEGRA_GK20A := y
+CONFIG_NVGPU_SIM := n
 
 # Enable Support for Loading High Secure binary, and using
 # Write Protected Regions (WPR) for storing ucodes, and bootstrap
@@ -133,10 +134,12 @@ CONFIG_NVGPU_NVMEM_FUSE := y
 endif
 
 # Enable support for GPUs on PCIe bus.
-ifeq ($(CONFIG_PCI),y)
+# Disabled for the Tegra186 iGPU-only build. PCI is still enabled in the
+# kernel for other devices, but nvgpu does not need discrete GPU support.
+#ifeq ($(CONFIG_PCI),y)
 # Support for NVGPU DGPU
-CONFIG_NVGPU_DGPU := y
-endif
+#CONFIG_NVGPU_DGPU := y
+#endif
 
 # Enable nvgpu debug facility to redirect debug spew to ftrace. This
 # affects kernel memory use, so should not be enabled by default.

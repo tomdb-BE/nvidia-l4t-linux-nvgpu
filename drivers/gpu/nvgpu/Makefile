@@ -81,7 +81,9 @@ ccflags-y += -DCONFIG_NVGPU_CHANNEL_TSG_SCHEDULING
 ccflags-y += -DCONFIG_NVGPU_CHANNEL_TSG_CONTROL
 ccflags-y += -DCONFIG_NVGPU_POWER_PG
 ccflags-y += -DCONFIG_NVGPU_KERNEL_MODE_SUBMIT
+ifeq ($(CONFIG_NVGPU_SIM),y)
 ccflags-y += -DCONFIG_NVGPU_SIM
+endif
 ccflags-y += -DCONFIG_NVGPU_TRACE
 ccflags-y += -DCONFIG_NVGPU_SYSFS
 ccflags-y += -DCONFIG_NVGPU_CLK_ARB
@@ -123,6 +125,13 @@ endif
 
 obj-$(CONFIG_GK20A) := nvgpu.o
 
+nvgpu-$(CONFIG_NVGPU_SIM) += \
+	common/sim/sim.o \
+	common/sim/sim_pci.o \
+	common/sim/sim_netlist.o \
+	os/linux/sim.o \
+	os/linux/sim_pci.o
+
 # OS independent parts of nvgpu. The work to collect files here
 # is in progress.
 
@@ -140,6 +149,7 @@ nvgpu-$(CONFIG_NVGPU_DGPU) += \
 	common/sec2/ipc/sec2_msg.o \
 	common/sec2/ipc/sec2_queue.o \
 	common/sec2/ipc/sec2_seq.o \
+	common/vbios/bios.o \
 	common/vbios/bios_sw_gv100.o \
 	common/vbios/bios_sw_tu104.o \
 	common/falcon/falcon_sw_tu104.o \
@@ -208,10 +218,16 @@ nvgpu-$(CONFIG_DEBUG_FS) += \
 	os/linux/debug_clk_tu104.o
 endif
 
+ifeq ($(CONFIG_DEBUG_FS),y)
+ifeq ($(CONFIG_NVGPU_DGPU),y)
+nvgpu-y += os/linux/debug_ce.o
+endif
+endif
+
 # nvlink sources are not conditionally compiled. nvlink probe and
 # public functions return -ENODEV when not supported.
 
-nvgpu-y += \
+nvgpu-$(CONFIG_NVGPU_NVLINK) += \
 	common/vbios/nvlink_bios.o \
 	common/nvlink/probe.o \
 	common/nvlink/init/device_reginit.o \
@@ -298,13 +314,19 @@ nvgpu-y += \
 	common/acr/acr_sw_gm20b.o \
 	common/acr/acr_sw_gp10b.o \
 	common/acr/acr_sw_gv11b.o \
-	common/sbr/sbr.o \
 	common/pmu/super_surface/super_surface.o \
 	common/pmu/lsfm/lsfm.o \
 	common/pmu/lsfm/lsfm_sw_gm20b.o \
 	common/pmu/lsfm/lsfm_sw_gp10b.o \
 	common/pmu/lsfm/lsfm_sw_gv100.o \
 	common/pmu/lsfm/lsfm_sw_tu104.o \
+	common/pmu/lpwr/rppg.o \
+	common/pmu/pmu_pstate.o \
+	common/pmu/pmu_rtos_init.o
+
+ifeq ($(CONFIG_NVGPU_DGPU),y)
+nvgpu-y += \
+	common/sbr/sbr.o \
 	common/pmu/perf/vfe_var.o \
 	common/pmu/perf/vfe_equ.o \
 	common/pmu/perf/perf.o \
@@ -322,9 +344,6 @@ nvgpu-y += \
 	common/pmu/therm/thrm.o \
 	common/pmu/therm/therm_dev.o \
 	common/pmu/therm/therm_channel.o \
-	common/pmu/lpwr/rppg.o \
-	common/pmu/pmu_pstate.o \
-	common/pmu/pmu_rtos_init.o \
 	common/pmu/clk/clk_vin.o \
 	common/pmu/clk/clk_fll.o \
 	common/pmu/clk/clk_domain.o \
@@ -335,7 +354,10 @@ nvgpu-y += \
 	common/pmu/boardobj/boardobjgrp.o \
 	common/pmu/boardobj/boardobjgrpmask.o \
 	common/pmu/boardobj/boardobjgrp_e255.o \
-	common/pmu/boardobj/boardobjgrp_e32.o \
+	common/pmu/boardobj/boardobjgrp_e32.o
+endif
+
+nvgpu-y += \
 	common/clk_arb/clk_arb.o \
 	common/clk_arb/clk_arb_gp10b.o \
 	common/rc/rc.o \
@@ -483,8 +505,6 @@ nvgpu-y += \
 	os/linux/rwsem.o \
 	os/linux/sched.o \
 	os/linux/linux-channel.o \
-	os/linux/sim.o \
-	os/linux/sim_pci.o \
 	os/linux/os_sched.o \
 	os/linux/dt.o \
 	os/linux/ecc_sysfs.o \
@@ -508,7 +528,6 @@ nvgpu-$(CONFIG_DEBUG_FS) += \
 	os/linux/debug.o \
 	os/linux/debug_gr.o \
 	os/linux/debug_fifo.o \
-	os/linux/debug_ce.o \
 	os/linux/debug_pmu.o \
 	os/linux/debug_pmgr.o \
 	os/linux/debug_sched.o \
@@ -634,7 +653,6 @@ nvgpu-y += \
 	common/mm/ipa_pa_cache.o \
 	common/mm/mm.o \
 	common/mm/dma.o \
-	common/vbios/bios.o \
 	common/falcon/falcon.o \
 	common/falcon/falcon_debug.o \
 	common/falcon/falcon_sw_gk20a.o \
@@ -645,9 +663,6 @@ nvgpu-y += \
 	common/power_features/power_features.o \
 	common/power_features/cg/cg.o \
 	common/power_features/pg/pg.o \
-	common/sim/sim.o \
-	common/sim/sim_pci.o \
-	common/sim/sim_netlist.o \
 	common/fifo/fifo.o \
 	common/fifo/preempt.o \
 	common/fifo/channel.o \
