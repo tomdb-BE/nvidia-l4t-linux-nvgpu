@@ -308,6 +308,7 @@ err_free_ucode:
 	return err;
 }
 
+#ifndef CONFIG_NVGPU_T186_ONLY
 static void ga10b_riscv_release_firmware(struct gk20a *g, struct nvgpu_acr *acr)
 {
         nvgpu_release_firmware(g, acr->acr_asc.manifest_fw);
@@ -415,3 +416,4 @@ exit:
 	ga10b_riscv_release_firmware(g, acr);
 	return err;
 }
+#endif /* CONFIG_NVGPU_T186_ONLY */

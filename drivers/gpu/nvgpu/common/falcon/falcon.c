@@ -512,9 +512,11 @@ static int falcon_sw_chip_init(struct gk20a *g, struct nvgpu_falcon *flcn)
 		break;
 #endif /* CONFIG_NVGPU_DGPU */
 #endif /* CONFIG_NVGPU_NON_FUSA */
+#ifndef CONFIG_NVGPU_T186_ONLY
 	case NVGPU_GPUID_GA10B:
 		ga10b_falcon_sw_init(flcn);
 		break;
+#endif
 	case NVGPU_GPUID_GV11B:
 		gk20a_falcon_sw_init(flcn);
 		break;

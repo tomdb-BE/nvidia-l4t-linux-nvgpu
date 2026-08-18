@@ -331,11 +331,13 @@ int nvgpu_finalize_poweron_linux(struct nvgpu_os_linux *l)
 		}
 	}
 
+#ifndef CONFIG_NVGPU_T186_ONLY
 	err = nvgpu_pmgr_init_debugfs_linux(l);
 	if (err) {
 		nvgpu_err(g, "failed to init linux pmgr debugfs");
 		return err;
 	}
+#endif
 
 #if defined(CONFIG_NVGPU_DGPU) && defined(CONFIG_DEBUG_FS)
 	if (!g->is_virtual)
@@ -492,12 +494,14 @@ int gk20a_pm_finalize_poweron(struct device *dev)
 		l->dev_nodes_created = true;
 	}
 
+#ifdef CONFIG_NVGPU_SIM
 	if (g->sim) {
 		if (g->sim->sim_init_late)
 			err = g->sim->sim_init_late(g);
 		if (err)
 			goto done;
 	}
+#endif
 
 #ifdef CONFIG_NVGPU_DGPU
 	if (nvgpu_is_enabled(g, NVGPU_SUPPORT_DGPU_PCIE_SCRIPT_EXECUTE) &&
@@ -585,7 +589,9 @@ int gk20a_pm_finalize_poweron(struct device *dev)
 done:
 	if (err != 0) {
 		nvgpu_disable_irqs(g);
+#ifdef CONFIG_NVGPU_SIM
 		nvgpu_remove_sim_support_linux(g);
+#endif
 		if (l->dev_nodes_created) {
 			gk20a_user_nodes_deinit(dev);
 		}
@@ -700,13 +706,16 @@ static struct of_device_id tegra_gk20a_of_match[] = {
 #ifdef CONFIG_TEGRA_GK20A
 	{ .compatible = "nvidia,tegra210-gm20b",
 		.data = &gm20b_tegra_platform },
+	{ .compatible = "nvidia,tegra186-gp10b",
+		.data = &gp10b_tegra_platform },
 	{ .compatible = "nvidia,gv11b",
 		.data = &gv11b_tegra_platform },
 #ifdef CONFIG_NVGPU_GR_VIRTUALIZATION
 	{ .compatible = "nvidia,gv11b-vgpu",
 		.data = &gv11b_vgpu_tegra_platform},
 #endif
-#if defined(CONFIG_NVGPU_HAL_NON_FUSA) && defined(CONFIG_NVGPU_NON_FUSA)
+#if defined(CONFIG_NVGPU_HAL_NON_FUSA) && defined(CONFIG_NVGPU_NON_FUSA) && \
+	!defined(CONFIG_NVGPU_T186_ONLY)
 	{ .compatible = "nvidia,ga10b",
 		.data = &ga10b_tegra_platform},
 #ifdef CONFIG_NVGPU_GR_VIRTUALIZATION
@@ -1030,7 +1039,9 @@ static irqreturn_t gk20a_intr_thread_isr_nonstall(int irq, void *dev_id)
 void gk20a_remove_support(struct gk20a *g)
 {
 	struct nvgpu_os_linux *l = nvgpu_os_linux_from_gk20a(g);
+#ifdef CONFIG_NVGPU_SIM
 	struct sim_nvgpu_linux *sim_linux;
+#endif
 
 #ifdef CONFIG_TEGRA_L1SS_SUPPORT
 	nvgpu_l1ss_deinit_reporting(g);
@@ -1048,9 +1059,11 @@ void gk20a_remove_support(struct gk20a *g)
 
 	nvgpu_channel_remove_support_linux(l);
 
+#ifdef CONFIG_NVGPU_DGPU
 	if (g->sec2.remove_support != NULL) {
 		g->sec2.remove_support(&g->sec2);
 	}
+#endif
 
 	nvgpu_gr_remove_support(g);
 
@@ -1079,6 +1092,7 @@ void gk20a_remove_support(struct gk20a *g)
 	if (g->mm.remove_support)
 		g->mm.remove_support(&g->mm);
 
+#ifdef CONFIG_NVGPU_SIM
 	if (g->sim) {
 		sim_linux = container_of(g->sim, struct sim_nvgpu_linux, sim);
 		if (g->sim->remove_support)
@@ -1086,6 +1100,7 @@ void gk20a_remove_support(struct gk20a *g)
 		if (sim_linux->remove_support_linux)
 			sim_linux->remove_support_linux(g);
 	}
+#endif
 
 #if defined(CONFIG_NVGPU_CYCLESTATS)
 	nvgpu_free_cyclestats_snapshot_data(g);
@@ -1151,18 +1166,22 @@ static int gk20a_init_support(struct platform_device *pdev)
 	}
 	g->bar1 = (uintptr_t)addr;
 
+#ifdef CONFIG_NVGPU_SIM
 	err = nvgpu_init_sim_support_linux(g, pdev);
 	if (err)
 		goto fail;
 	err = nvgpu_init_sim_support(g);
 	if (err)
 		goto fail_sim;
+#endif
 
 	nvgpu_init_usermode_support(g);
 	return 0;
 
+#ifdef CONFIG_NVGPU_SIM
 fail_sim:
 	nvgpu_remove_sim_support_linux(g);
+#endif
 fail:
 	if (g->regs)
 		g->regs = 0U;

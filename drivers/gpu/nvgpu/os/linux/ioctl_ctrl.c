@@ -497,22 +497,15 @@ static long gk20a_ctrl_ioctl_gpu_characteristics(
 	}
 
 	/*
-	 * TODO : Need to replace with proper HAL.
+	 * All nvgpu supported dGPUs have 64 bit FBIO channel,
+	 * so number of sub partitions per FBPA is always 0x2.
+	 * iGPUs don't have real FBPA/FBSP units.
 	 */
-	if (g->pci_device_id != (u16)0) {
-		/* All nvgpu supported dGPUs have 64 bit FBIO channel
-		 * So number of Sub partition per FBPA is always 0x2.
-		 * Half FBPA (32BIT channel mode) enablement
-		 * (1 sub partition per FBPA) is disabled for tegra dGPUs.
-		 */
-		gpu.num_sub_partition_per_fbpa = 0x2;
-	} else {
-		/*
-		 * All iGPUs don't have real FBPA/FBSP units at all.
-		 * So num_sub_partition_per_fbpa should be 0 for iGPUs.
-		 */
-		gpu.num_sub_partition_per_fbpa = 0x00;
-	}
+#ifdef CONFIG_NVGPU_DGPU
+	gpu.num_sub_partition_per_fbpa = 0x2;
+#else
+	gpu.num_sub_partition_per_fbpa = 0x00;
+#endif
 
 	if ((g->ops.clk.get_maxrate) && nvgpu_platform_is_silicon(g)) {
 		gpu.max_freq = g->ops.clk.get_maxrate(g,
@@ -523,12 +516,14 @@ static long gk20a_ctrl_ioctl_gpu_characteristics(
 	gpu.local_video_memory_size = g->mm.vidmem.size;
 #endif
 
+#ifdef CONFIG_NVGPU_DGPU
 	gpu.pci_vendor_id = g->pci_vendor_id;
 	gpu.pci_device_id = g->pci_device_id;
 	gpu.pci_subsystem_vendor_id = g->pci_subsystem_vendor_id;
 	gpu.pci_subsystem_device_id = g->pci_subsystem_device_id;
-	gpu.pci_class = g->pci_class;
 	gpu.pci_revision = g->pci_revision;
+#endif
+	gpu.pci_class = g->pci_class;
 
 	gpu.per_device_identifier = g->per_device_identifier;
 
@@ -1677,8 +1672,6 @@ static int nvgpu_gpu_get_event_fd(struct gk20a *g,
 static int nvgpu_gpu_get_voltage(struct gk20a *g,
 		struct nvgpu_gpu_get_voltage_args *args)
 {
-	int err = -EINVAL;
-
 	nvgpu_log_fn(g, " ");
 
 	if (args->reserved)
@@ -1686,6 +1679,11 @@ static int nvgpu_gpu_get_voltage(struct gk20a *g,
 
 	if (!nvgpu_is_enabled(g, NVGPU_SUPPORT_GET_VOLTAGE))
 		return -EINVAL;
+
+#ifdef CONFIG_NVGPU_T186_ONLY
+	return -EINVAL;
+#else
+	int err = -EINVAL;
 
 	err = gk20a_busy(g);
 	if (err)
@@ -1701,13 +1699,12 @@ static int nvgpu_gpu_get_voltage(struct gk20a *g,
 	gk20a_idle(g);
 
 	return err;
+#endif
 }
 
 static int nvgpu_gpu_get_current(struct gk20a *g,
 		struct nvgpu_gpu_get_current_args *args)
 {
-	int err;
-
 	nvgpu_log_fn(g, " ");
 
 	if (args->reserved[0] || args->reserved[1] || args->reserved[2])
@@ -1715,6 +1712,11 @@ static int nvgpu_gpu_get_current(struct gk20a *g,
 
 	if (!nvgpu_is_enabled(g, NVGPU_SUPPORT_GET_CURRENT))
 		return -EINVAL;
+
+#ifdef CONFIG_NVGPU_T186_ONLY
+	return -EINVAL;
+#else
+	int err;
 
 	err = gk20a_busy(g);
 	if (err)
@@ -1725,13 +1727,12 @@ static int nvgpu_gpu_get_current(struct gk20a *g,
 	gk20a_idle(g);
 
 	return err;
+#endif
 }
 
 static int nvgpu_gpu_get_power(struct gk20a *g,
 		struct nvgpu_gpu_get_power_args *args)
 {
-	int err;
-
 	nvgpu_log_fn(g, " ");
 
 	if (args->reserved[0] || args->reserved[1] || args->reserved[2])
@@ -1739,6 +1740,11 @@ static int nvgpu_gpu_get_power(struct gk20a *g,
 
 	if (!nvgpu_is_enabled(g, NVGPU_SUPPORT_GET_POWER))
 		return -EINVAL;
+
+#ifdef CONFIG_NVGPU_T186_ONLY
+	return -EINVAL;
+#else
+	int err;
 
 	err = gk20a_busy(g);
 	if (err)
@@ -1749,6 +1755,7 @@ static int nvgpu_gpu_get_power(struct gk20a *g,
 	gk20a_idle(g);
 
 	return err;
+#endif
 }
 
 static int nvgpu_gpu_get_temperature(struct gk20a *g,
@@ -1780,13 +1787,16 @@ static int nvgpu_gpu_get_temperature(struct gk20a *g,
 	 * If PSTATE is disable, temp value is read from NV_THERM_I2CS_SENSOR_00
 	 * register value.
 	 */
+#ifndef CONFIG_NVGPU_T186_ONLY
 	if (nvgpu_is_enabled(g, NVGPU_PMU_PSTATE)) {
 		err = nvgpu_pmu_therm_channel_get_curr_temp(g, &temp_f24_8);
 		if (err) {
 			nvgpu_err(g, "pmu therm channel get status failed");
 			return err;
 		}
-	} else {
+	} else
+#endif
+	{
 		if (!g->ops.therm.get_internal_sensor_curr_temp) {
 			nvgpu_err(g, "reading NV_THERM_I2CS_SENSOR_00 not enabled");
 			return -EINVAL;
@@ -2425,6 +2435,52 @@ long gk20a_ctrl_dev_ioctl(struct file *filp, unsigned int cmd, unsigned long arg
 		err = gk20a_ctrl_mark_compressible_write(g,
 			(struct nvgpu_gpu_mark_compressible_write_args *)buf);
 		break;
+	/*
+	 * Legacy R32 ALLOC_AS ABI.
+	 *
+	 * R32 used a 16-byte nvgpu_alloc_as_args:
+	 *   big_page_size, as_fd, flags, reserved
+	 *
+	 * Reconstruct the legacy GPU VA layout for the current allocator.
+	 */
+	case 0xc0104708U:
+	{
+		struct nvgpu_alloc_as_args *args =
+			(struct nvgpu_alloc_as_args *)buf;
+		u32 effective_big_page_size = args->big_page_size;
+		bool unified_va =
+			nvgpu_is_enabled(g, NVGPU_MM_UNIFY_ADDRESS_SPACES);
+
+		/*
+		 * R32 interpreted big_page_size == 0 as use the default
+		 * big-page size. 5.10 interprets zero as no big pages.
+		 */
+		if (effective_big_page_size == 0U)
+			effective_big_page_size =
+				g->ops.mm.gmmu.get_default_big_page_size();
+
+		/*
+		 * Reproduce the R32 VA layout:
+		 *   low hole = big_page_size << 10
+		 *   user VA end = channel user_size
+		 *   small/big split = 56 GiB for non-unified VA
+		 */
+		args->va_range_start =
+			((u64)effective_big_page_size) << 10U;
+		args->va_range_end = g->mm.channel.user_size;
+
+		if (!g->mm.disable_bigpage) {
+			args->big_page_size = effective_big_page_size;
+			args->va_range_split = unified_va ? 0ULL :
+				nvgpu_gmmu_va_small_page_limit();
+		} else {
+			args->big_page_size = 0U;
+			args->va_range_split = 0ULL;
+		}
+
+		err = gk20a_ctrl_alloc_as(g, args);
+		break;
+	}
 	case NVGPU_GPU_IOCTL_ALLOC_AS:
 		err = gk20a_ctrl_alloc_as(g,
 			(struct nvgpu_alloc_as_args *)buf);

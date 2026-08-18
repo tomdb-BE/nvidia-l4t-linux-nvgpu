@@ -36,11 +36,12 @@ int nvgpu_tegra_fuse_read_reserved_calib(struct gk20a *g, u32 *val)
 
 int nvgpu_tegra_fuse_read_gcplex_config_fuse(struct gk20a *g, u32 *val)
 {
-#ifdef CONFIG_NVGPU_NVMEM_FUSE
-	return nvgpu_tegra_nvmem_read_gcplex_config_fuse(g, val);
-#else
+	/*
+	 * Tegra186 uses the legacy direct Tegra fuse access for
+	 * GCPLEX_CONFIG_FUSE.  Its GPU DT node does not provide the
+	 * gcplex-config-fuse NVMEM cell expected by newer platforms.
+	 */
 	return tegra_fuse_readl(FUSE_GCPLEX_CONFIG_FUSE_0, val);
-#endif
 }
 
 int nvgpu_tegra_fuse_read_opt_gpc_disable(struct gk20a *g, u32 *val)

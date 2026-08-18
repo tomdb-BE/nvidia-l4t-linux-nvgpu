@@ -397,6 +397,7 @@ nvgpu-y += \
 	hal/init/hal_init.o \
 	hal/perf/perf_gv11b.o \
 	hal/perf/perf_tu104.o \
+	hal/power_features/cg/gp10b_gating_reglist.o \
 	hal/power_features/cg/gv11b_gating_reglist.o \
 	hal/regops/regops_gv11b.o \
 	hal/regops/allowlist_gv11b.o \
@@ -529,16 +530,20 @@ nvgpu-$(CONFIG_DEBUG_FS) += \
 	os/linux/debug_gr.o \
 	os/linux/debug_fifo.o \
 	os/linux/debug_pmu.o \
-	os/linux/debug_pmgr.o \
 	os/linux/debug_sched.o \
 	os/linux/debug_allocator.o \
 	os/linux/debug_hal.o \
 	os/linux/debug_clk_gm20b.o \
 	os/linux/debug_ltc.o \
-	os/linux/debug_volt.o \
-	os/linux/debug_s_param.o \
 	os/linux/swprofile_debugfs.o \
 	os/linux/debug_gsp.o
+
+ifneq ($(CONFIG_NVGPU_T186_ONLY),y)
+nvgpu-$(CONFIG_DEBUG_FS) += \
+	os/linux/debug_pmgr.o \
+	os/linux/debug_volt.o \
+	os/linux/debug_s_param.o
+endif
 
 nvgpu-$(CONFIG_NVGPU_LOGGING) += os/linux/log.o
 
@@ -846,6 +851,8 @@ nvgpu-$(CONFIG_NVGPU_HAL_NON_FUSA) += \
 	hal/ce/ce_tu104.o \
 	hal/ce/ce_gp10b.o \
 	hal/clk/clk_gm20b.o \
+	hal/init/hal_gp10b.o \
+	hal/init/hal_gp10b_litter.o \
 	hal/init/hal_gm20b.o \
 	hal/init/hal_gm20b_litter.o \
 	hal/fifo/engine_status_gm20b.o \
@@ -876,6 +883,7 @@ nvgpu-$(CONFIG_NVGPU_HAL_NON_FUSA) += \
 	hal/power_features/cg/gm20b_gating_reglist.o \
 	hal/priv_ring/priv_ring_gm20b.o \
 	hal/regops/regops_gm20b.o \
+	hal/regops/regops_gp10b.o \
 	hal/regops/regops_tu104.o \
 	hal/regops/allowlist_tu104.o \
 	hal/therm/therm_gm20b.o \
@@ -888,6 +896,7 @@ nvgpu-$(CONFIG_NVGPU_HAL_NON_FUSA) += \
 endif
 
 ifeq ($(CONFIG_NVGPU_HAL_NON_FUSA),y)
+ifneq ($(CONFIG_NVGPU_T186_ONLY),y)
 nvgpu-y += \
 	common/falcon/falcon_sw_ga10b.o \
 	common/riscv/riscv.o \
@@ -980,6 +989,7 @@ nvgpu-$(CONFIG_NVGPU_GR_VIRTUALIZATION) += \
 	os/linux/vgpu/ga10b/platform_ga10b_vgpu_tegra.o
 
 endif
+endif
 
 ifeq ($(CONFIG_NVGPU_DGPU),y)
 nvgpu-y += \
@@ -1016,8 +1026,10 @@ nvgpu-y += \
 endif
 endif
 
+ifneq ($(CONFIG_NVGPU_T186_ONLY),y)
 nvgpu-y += \
 	os/linux/platform_ga10b_tegra.o
+endif
 
 ifeq ($(CONFIG_NVS_PRESENT),y)
 include $(srctree.nvgpu)/nvsched/Makefile.sources

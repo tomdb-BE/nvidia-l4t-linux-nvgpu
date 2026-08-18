@@ -158,9 +158,11 @@ int nvgpu_pmu_initialize_perfmon(struct gk20a *g, struct nvgpu_pmu *pmu,
 		nvgpu_gv11b_perfmon_sw_init(g, *perfmon_ptr);
 		break;
 #if defined(CONFIG_NVGPU_NON_FUSA)
+#ifndef CONFIG_NVGPU_T186_ONLY
 	case NVGPU_GPUID_GA10B:
 		nvgpu_ga10b_perfmon_sw_init(g, *perfmon_ptr);
 		break;
+#endif
 #endif
 	default:
 #if defined(CONFIG_NVGPU_NON_FUSA) && defined(CONFIG_NVGPU_NEXT)

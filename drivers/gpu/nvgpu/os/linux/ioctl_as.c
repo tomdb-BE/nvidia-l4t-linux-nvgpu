@@ -38,6 +38,37 @@
 #include "ioctl.h"
 #include "os_linux.h"
 
+/*
+ * R32 userspace ABI compatibility.
+ *
+ * R32 used a 24-byte nvgpu_as_alloc_space_args with a 32-bit pages
+ * field. Newer nvgpu uses a 32-byte structure with a 64-bit pages field.
+ * Since the structure size is encoded in _IOWR(), the ioctl command
+ * values differ even though both use command number 6.
+ */
+struct nvgpu_r32_as_alloc_space_args {
+	__u32 pages;
+	__u32 page_size;
+	__u32 flags;
+	__u32 padding;
+	union {
+		__u64 offset;
+		__u64 align;
+	} o_a;
+};
+
+#define NVGPU_R32_AS_IOCTL_ALLOC_SPACE \
+	_IOWR(NVGPU_AS_IOCTL_MAGIC, 6, struct nvgpu_r32_as_alloc_space_args)
+
+struct nvgpu_r32_as_free_space_args {
+	__u64 offset;
+	__u32 pages;
+	__u32 page_size;
+};
+
+#define NVGPU_R32_AS_IOCTL_FREE_SPACE \
+	_IOWR(NVGPU_AS_IOCTL_MAGIC, 3, struct nvgpu_r32_as_free_space_args)
+
 static u32 gk20a_as_translate_as_alloc_space_flags(struct gk20a *g, u32 flags)
 {
 	u32 core_flags = 0;
@@ -506,6 +537,23 @@ long gk20a_as_dev_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		args32->o_a.offset = args.o_a.offset;
 		break;
 	}
+	case NVGPU_R32_AS_IOCTL_ALLOC_SPACE:
+	{
+		struct nvgpu_r32_as_alloc_space_args *args_r32 =
+			(struct nvgpu_r32_as_alloc_space_args *)buf;
+		struct nvgpu_as_alloc_space_args args = { 0 };
+
+		args.pages = args_r32->pages;
+		args.page_size = args_r32->page_size;
+		args.flags = args_r32->flags;
+		args.o_a.offset = args_r32->o_a.offset;
+#ifdef CONFIG_NVGPU_TRACE
+		trace_gk20a_as_ioctl_alloc_space(g->name);
+#endif
+		err = gk20a_as_ioctl_alloc_space(as_share, &args);
+		args_r32->o_a.offset = args.o_a.offset;
+		break;
+	}
 	case NVGPU_AS_IOCTL_ALLOC_SPACE:
 #ifdef CONFIG_NVGPU_TRACE
 		trace_gk20a_as_ioctl_alloc_space(g->name);
@@ -513,6 +561,21 @@ long gk20a_as_dev_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		err = gk20a_as_ioctl_alloc_space(as_share,
 				(struct nvgpu_as_alloc_space_args *)buf);
 		break;
+	case NVGPU_R32_AS_IOCTL_FREE_SPACE:
+	{
+		struct nvgpu_r32_as_free_space_args *args_r32 =
+			(struct nvgpu_r32_as_free_space_args *)buf;
+		struct nvgpu_as_free_space_args args = { 0 };
+
+		args.offset = args_r32->offset;
+		args.pages = args_r32->pages;
+		args.page_size = args_r32->page_size;
+#ifdef CONFIG_NVGPU_TRACE
+		trace_gk20a_as_ioctl_free_space(g->name);
+#endif
+		err = gk20a_as_ioctl_free_space(as_share, &args);
+		break;
+	}
 	case NVGPU_AS_IOCTL_FREE_SPACE:
 #ifdef CONFIG_NVGPU_TRACE
 		trace_gk20a_as_ioctl_free_space(g->name);

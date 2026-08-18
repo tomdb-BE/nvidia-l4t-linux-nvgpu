@@ -47,6 +47,7 @@
 #define APP_VERSION_GV10X	25633490U
 #define APP_VERSION_GP10X	24076634U
 #define APP_VERSION_GP10B	29888552U
+#define APP_VERSION_GP10B_T186	29594520U
 #define APP_VERSION_GM20B	20490253U
 
 /* PMU version specific functions */
@@ -1241,6 +1242,7 @@ int nvgpu_pmu_init_fw_ver_ops(struct gk20a *g,
 
 	switch (app_version) {
 	case APP_VERSION_GP10B:
+	case APP_VERSION_GP10B_T186:
 		fw_ops->pg_cmd_eng_buf_load_size =
 			pmu_pg_cmd_eng_buf_load_size_v1;
 		fw_ops->pg_cmd_eng_buf_load_set_cmd_type =

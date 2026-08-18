@@ -328,7 +328,7 @@ static int channel_setup_kernelmode(struct nvgpu_channel *c,
 			(size_t)gpfifo_size * (size_t)gpfifo_entry_size,
 			&c->gpfifo.mem);
 	if (err != 0) {
-		nvgpu_err(g, "memory allocation failed");
+		nvgpu_err(g, "CDE: nvgpu_dma_alloc_map_sys failed: %d", err);
 		goto clean_up;
 	}
 
@@ -358,6 +358,7 @@ static int channel_setup_kernelmode(struct nvgpu_channel *c,
 		nvgpu_mutex_acquire(&c->sync_lock);
 		c->sync = nvgpu_channel_sync_create(c);
 		if (c->sync == NULL) {
+			nvgpu_err(g, "CDE: nvgpu_channel_sync_create failed");
 			err = -ENOMEM;
 			nvgpu_mutex_release(&c->sync_lock);
 			goto clean_up_unmap;
@@ -367,6 +368,7 @@ static int channel_setup_kernelmode(struct nvgpu_channel *c,
 		if (g->ops.channel.set_syncpt != NULL) {
 			err = g->ops.channel.set_syncpt(c);
 			if (err != 0) {
+				nvgpu_err(g, "CDE: channel.set_syncpt failed: %d", err);
 				goto clean_up_sync;
 			}
 		}
@@ -376,6 +378,7 @@ static int channel_setup_kernelmode(struct nvgpu_channel *c,
 		c->gpfifo.entry_num);
 
 	if (err != 0) {
+		nvgpu_err(g, "CDE: channel_setup_ramfc failed: %d", err);
 		goto clean_up_sync;
 	}
 
@@ -402,16 +405,19 @@ static int channel_setup_kernelmode(struct nvgpu_channel *c,
 
 	err = nvgpu_channel_joblist_init(c, job_count);
 	if (err != 0) {
+		nvgpu_err(g, "CDE: nvgpu_channel_joblist_init failed: %d", err);
 		goto clean_up_sync;
 	}
 
 	err = nvgpu_priv_cmdbuf_queue_alloc(c->vm, job_count, &c->priv_cmd_q);
 	if (err != 0) {
+		nvgpu_err(g, "CDE: nvgpu_priv_cmdbuf_queue_alloc failed: %d", err);
 		goto clean_up_prealloc;
 	}
 
 	err = nvgpu_channel_update_runlist(c, true);
 	if (err != 0) {
+		nvgpu_err(g, "CDE: nvgpu_channel_update_runlist failed: %d", err);
 		goto clean_up_priv_cmd;
 	}
 

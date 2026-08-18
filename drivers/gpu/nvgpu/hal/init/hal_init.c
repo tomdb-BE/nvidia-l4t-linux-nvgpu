@@ -30,6 +30,7 @@
 #include <nvgpu/static_analysis.h>
 
 #include "hal_gm20b.h"
+#include "hal_gp10b.h"
 #include "hal_gv11b.h"
 #include "hal_ga10b.h"
 #ifdef CONFIG_NVGPU_DGPU
@@ -62,12 +63,20 @@ int nvgpu_init_hal(struct gk20a *g)
 			err = -ENODEV;
 		}
 		break;
+	case NVGPU_GPUID_GP10B:
+		nvgpu_log_info(g, "gp10b detected");
+		if (gp10b_init_hal(g) != 0) {
+			err = -ENODEV;
+		}
+		break;
 #endif
+#ifndef CONFIG_NVGPU_T186_ONLY
 	case NVGPU_GPUID_GA10B:
 		if (ga10b_init_hal(g) != 0) {
 			err = -ENODEV;
 		}
 		break;
+#endif
 #ifdef CONFIG_NVGPU_SUPPORT_GV11B
 	case NVGPU_GPUID_GV11B:
 		if (gv11b_init_hal(g) != 0) {

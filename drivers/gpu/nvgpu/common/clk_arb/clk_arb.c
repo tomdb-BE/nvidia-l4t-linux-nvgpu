@@ -110,7 +110,7 @@ void nvgpu_clk_arb_set_global_alarm(struct gk20a *g, u32 alarm)
 	nvgpu_clk_arb_queue_notification(g, &arb->notification_queue, alarm);
 }
 
-#ifdef CONFIG_NVGPU_LS_PMU
+#if defined(CONFIG_NVGPU_LS_PMU) && !defined(CONFIG_NVGPU_T186_ONLY)
 int nvgpu_clk_arb_update_vf_table(struct nvgpu_clk_arb *arb)
 {
 	struct gk20a *g = arb->g;
@@ -386,7 +386,7 @@ static void nvgpu_clk_arb_worker_poll_wakeup_process_item(
 	clk_arb_dbg(g, " ");
 
 	if (clk_arb_work_item->item_type == CLK_ARB_WORK_UPDATE_VF_TABLE) {
-#ifdef CONFIG_NVGPU_LS_PMU
+#if defined(CONFIG_NVGPU_LS_PMU) && !defined(CONFIG_NVGPU_T186_ONLY)
 		nvgpu_clk_arb_run_vf_table_cb(clk_arb_work_item->arb);
 #endif
 	} else {

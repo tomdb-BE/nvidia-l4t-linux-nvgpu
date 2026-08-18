@@ -224,7 +224,7 @@ int nvgpu_pmu_lsfm_init(struct gk20a *g, struct nvgpu_pmu_lsfm **lsfm)
 			nvgpu_tu104_lsfm_sw_init(g, *lsfm);
 		break;
 #endif
-#if defined(CONFIG_NVGPU_NON_FUSA)
+#if defined(CONFIG_NVGPU_NON_FUSA) && !defined(CONFIG_NVGPU_T186_ONLY)
 	case NVGPU_GPUID_GA10B:
 		nvgpu_gv100_lsfm_sw_init(g, *lsfm);
 		break;

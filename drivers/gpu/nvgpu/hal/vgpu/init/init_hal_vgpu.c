@@ -42,9 +42,11 @@ int vgpu_init_hal(struct gk20a *g)
 	case NVGPU_GPUID_GV11B:
 		err = vgpu_gv11b_init_hal(g);
 		break;
+#ifndef CONFIG_NVGPU_T186_ONLY
 	case NVGPU_GPUID_GA10B:
 		err = vgpu_ga10b_init_hal(g);
 		break;
+#endif
 #endif
 	default:
 		nvgpu_err(g, "no support for %x", ver);

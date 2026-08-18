@@ -147,10 +147,12 @@ int nvgpu_acr_init(struct gk20a *g)
 	case NVGPU_GPUID_GV11B:
 		nvgpu_gv11b_acr_sw_init(g, g->acr);
 		break;
+#ifndef CONFIG_NVGPU_T186_ONLY
 	case NVGPU_GPUID_GA10B:
 		g->acr->is_lsf_encrypt_support = true;
 		nvgpu_ga10b_acr_sw_init(g, g->acr);
 		break;
+#endif
 #ifdef CONFIG_NVGPU_DGPU
 	case NVGPU_GPUID_TU104:
 		nvgpu_tu104_acr_sw_init(g, g->acr);

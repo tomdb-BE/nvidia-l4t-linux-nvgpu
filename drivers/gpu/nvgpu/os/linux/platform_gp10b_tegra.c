@@ -371,3 +371,225 @@ int gp10b_clk_get_freqs(struct device *dev,
 
 	return 0;
 }
+
+/*
+ * Tegra186 GP10B platform support.
+ *
+ * GP10B HAL and Tegra helpers remain in the R35 nvgpu tree, but the
+ * Tegra186 platform registration was removed.  Linux 5.10 uses runtime PM
+ * and genpd for the GPU power domain, so use the R35 platform lifecycle
+ * rather than the legacy Tegra186 tegra_powergate_* implementation.
+ */
+
+static void gp10b_tegra_scale_exit(struct device *dev)
+{
+#ifdef CONFIG_TEGRA_BWMGR
+	struct gk20a_platform *platform = gk20a_get_platform(dev);
+	struct gk20a_scale_profile *profile = platform->g->scale_profile;
+
+	if (profile != NULL && profile->private_data != NULL) {
+		tegra_bwmgr_unregister(
+			(struct tegra_bwmgr_client *)profile->private_data);
+		profile->private_data = NULL;
+	}
+#endif
+}
+
+static int gp10b_t186_tegra_probe(struct device *dev)
+{
+	struct gk20a_platform *platform = dev_get_drvdata(dev);
+	struct device_node *of_chosen;
+	struct gk20a *g = platform->g;
+	bool joint_xpu_rail = false;
+	int err;
+
+#ifdef CONFIG_TEGRA_GK20A_NVHOST
+	err = nvgpu_get_nvhost_dev(g);
+	if (err) {
+		return err;
+	}
+#endif
+
+	platform->disable_bigpage =
+		(iommu_get_domain_for_dev(dev) == NULL) &&
+		(NVGPU_CPU_PAGE_SIZE < SZ_64K);
+
+#ifdef CONFIG_OF
+	of_chosen = of_find_node_by_path("/chosen");
+	if (of_chosen != NULL) {
+		joint_xpu_rail = of_property_read_bool(of_chosen,
+				"nvidia,tegra-joint_xpu_rail");
+		of_node_put(of_chosen);
+	}
+#endif
+
+	if (joint_xpu_rail) {
+		nvgpu_log_info(g, "XPU rails are joint\n");
+		platform->can_railgate_init = false;
+		nvgpu_set_enabled(g, NVGPU_CAN_RAILGATE, false);
+	}
+
+	nvgpu_mutex_init(&platform->clks_lock);
+
+	err = gp10b_tegra_get_clocks(dev);
+	if (err != 0) {
+		return err;
+	}
+
+	nvgpu_linux_init_clk_support(g);
+
+	nvgpu_mutex_init(&platform->clk_get_freq_lock);
+
+	return 0;
+}
+
+static int gp10b_t186_tegra_late_probe(struct device *dev)
+{
+	struct gk20a_platform *platform = dev_get_drvdata(dev);
+
+	return gk20a_tegra_init_secure_alloc(platform);
+}
+
+static int gp10b_t186_tegra_remove(struct device *dev)
+{
+	struct gk20a_platform *platform = gk20a_get_platform(dev);
+
+	gp10b_tegra_scale_exit(dev);
+
+#ifdef CONFIG_TEGRA_GK20A_NVHOST
+	nvgpu_free_nvhost_dev(get_gk20a(dev));
+#endif
+
+	nvgpu_mutex_destroy(&platform->clk_get_freq_lock);
+	nvgpu_mutex_destroy(&platform->clks_lock);
+
+	return 0;
+}
+
+static bool gp10b_t186_tegra_is_railgated(struct device *dev)
+{
+	struct gk20a *g = get_gk20a(dev);
+	bool railgated = pm_runtime_status_suspended(dev);
+
+	nvgpu_log(g, gpu_dbg_info, "railgated? %s",
+		railgated ? "yes" : "no");
+
+	return railgated;
+}
+
+static int gp10b_t186_tegra_railgate(struct device *dev)
+{
+#ifdef CONFIG_TEGRA_BWMGR
+	struct gk20a_platform *platform = gk20a_get_platform(dev);
+	struct gk20a_scale_profile *profile = platform->g->scale_profile;
+
+	if ((profile != NULL) && (profile->private_data != NULL)) {
+		tegra_bwmgr_set_emc(
+			(struct tegra_bwmgr_client *)profile->private_data,
+			0, TEGRA_BWMGR_SET_EMC_FLOOR);
+	}
+#endif
+
+	gp10b_tegra_clks_control(dev, false);
+
+	return 0;
+}
+
+static int gp10b_t186_tegra_unrailgate(struct device *dev)
+{
+#ifdef CONFIG_TEGRA_BWMGR
+	struct gk20a_platform *platform = gk20a_get_platform(dev);
+	struct gk20a_scale_profile *profile = platform->g->scale_profile;
+#endif
+
+	gp10b_tegra_clks_control(dev, true);
+
+#ifdef CONFIG_TEGRA_BWMGR
+	if ((profile != NULL) && (profile->private_data != NULL)) {
+		tegra_bwmgr_set_emc(
+			(struct tegra_bwmgr_client *)profile->private_data,
+			tegra_bwmgr_get_max_emc_rate(),
+			TEGRA_BWMGR_SET_EMC_FLOOR);
+	}
+#endif
+
+	return 0;
+}
+
+static int gp10b_t186_tegra_suspend(struct device *dev)
+{
+	return 0;
+}
+
+struct gk20a_platform gp10b_tegra_platform = {
+#ifdef CONFIG_TEGRA_GK20A_NVHOST
+	.has_syncpoints = true,
+#endif
+
+	/* ptimer source frequency in Hz */
+	.ptimer_src_freq = 31250000,
+
+	.ch_wdt_init_limit_ms = 5000,
+
+	.railgate_delay_init = 500,
+	.can_railgate_init = true,
+
+	.ldiv_slowdown_factor_init = SLOWDOWN_FACTOR_FPDIV_BY16,
+
+	.enable_elpg = true,
+	.can_elpg_init = true,
+	.enable_blcg = true,
+	.enable_slcg = true,
+	.enable_elcg = true,
+	.can_slcg = true,
+	.can_blcg = true,
+	.can_elcg = true,
+	.enable_aelpg = true,
+	.enable_perfmon = true,
+
+	.probe = gp10b_t186_tegra_probe,
+	.late_probe = gp10b_t186_tegra_late_probe,
+	.remove = gp10b_t186_tegra_remove,
+
+	.suspend = gp10b_t186_tegra_suspend,
+	.railgate = gp10b_t186_tegra_railgate,
+	.unrailgate = gp10b_t186_tegra_unrailgate,
+	.is_railgated = gp10b_t186_tegra_is_railgated,
+
+	.busy = gk20a_tegra_busy,
+	.idle = gk20a_tegra_idle,
+
+	.dump_platform_dependencies = gk20a_tegra_debug_dump,
+
+#ifdef CONFIG_NVGPU_SUPPORT_CDE
+	.has_cde = true,
+#endif
+
+	.clk_round_rate = gp10b_round_clk_rate,
+	.get_clk_freqs = gp10b_clk_get_freqs,
+
+	.initscale = gp10b_tegra_scale_init,
+	.prescale = gp10b_tegra_prescale,
+	.postscale = gp10b_tegra_postscale,
+	.devfreq_governor = "nvhost_podgov",
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+	.qos_min_notify = gk20a_scale_qos_min_notify,
+	.qos_max_notify = gk20a_scale_qos_max_notify,
+#else
+	.qos_notify = gk20a_scale_qos_notify,
+#endif
+
+	.reset_assert = gp10b_tegra_reset_assert,
+	.reset_deassert = gp10b_tegra_reset_deassert,
+
+	.platform_chip_id = TEGRA_186,
+	.soc_name = "tegra18x",
+
+	.unified_memory = true,
+	.dma_mask = DMA_BIT_MASK(36),
+
+	.ltc_streamid = TEGRA_SID_GPUB,
+
+	.secure_buffer_size = 401408,
+};
